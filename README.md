@@ -11,15 +11,19 @@ Five-class flower object detection, four-member group project: six YOLO families
 ## Quick start
 
 1. Read [Project plan](PROJECT_PLAN.md) and [annotation protocol](docs/annotation_protocol.md).
-2. Put original photographs under `dataset/Original/`.
-3. Annotate with LabelImg into `dataset/Annotated/source/images/` + `labels/` using the five class names and fixed ID order in [the annotation protocol](docs/annotation_protocol.md); fill `metadata.csv`.
-4. Validate and split:
+2. Keep original photographs under `dataset/Original/`; conversion leaves them unchanged.
+3. Stage HEIC/JPG photos as numbered JPEGs and add filenames to metadata:
+
+       python scripts/prepare_dataset.py convert
+
+4. Annotate in LabelImg. Open `dataset/Annotated/source/images/`, set `dataset/Annotated/source/labels/` as the save directory, and select YOLO. LabelImg creates the matching `.txt` file when each annotation is saved. Fill `metadata.csv`, including capture groups.
+5. Validate and split:
 
        python scripts/prepare_dataset.py validate
        python scripts/prepare_dataset.py split
 
-5. Train on a cloud GPU with `notebooks/flower_ultralytics_kaggle.ipynb` or `notebooks/flower_yolov7_kaggle.ipynb` (see [cloud training](docs/cloud_training.md)).
-6. Build the paper table and run log from the real results, then compile:
+6. Train on a cloud GPU with `notebooks/flower_ultralytics_kaggle.ipynb` or `notebooks/flower_yolov7_kaggle.ipynb` (see [cloud training](docs/cloud_training.md)).
+7. Build the paper table and run log from the real results, then compile:
 
        python scripts/build_submission.py --dry-run
        python scripts/build_submission.py
@@ -30,7 +34,7 @@ Five-class flower object detection, four-member group project: six YOLO families
 - `dataset/Original/` — unchanged photos as collected.
 - `dataset/Annotated/source/` — labeled images, YOLO labels, capture metadata.
 - `dataset/Annotated/split/` — deterministic train/val/test copies, `data.yaml`, `split_manifest.csv`.
-- `scripts/` — `prepare_dataset.py` (five-class validate/split), `flower_classes.py` (shared ID map), `train_ultralytics.py`, `train_yolov7.py`, `build_submission.py`.
+- `scripts/` — `prepare_dataset.py` (JPEG conversion and five-class validate/split), `flower_classes.py` (shared ID map), `train_ultralytics.py`, `train_yolov7.py`, `build_submission.py`.
 - `notebooks/` — Colab and Kaggle workflows for YOLOv7 and Ultralytics YOLOv8/9/10/11/26.
 - `requirements.txt` — shared Python dependency for the runners and tests.
 - `supplementary/` — collection log, team sheet, run log, combined `benchmark_results.csv`, `runs/`.
@@ -41,7 +45,7 @@ Every run records exact model name, package versions, device, seed and metrics u
 
 ## Local environment (optional)
 
-Install the shared runner and test dependency with `python -m pip install -r requirements.txt`. GPU training packages are runtime-specific; see [cloud training](docs/cloud_training.md).
+Install the shared runner and test dependency with `uv pip install --python .venv\Scripts\python.exe -r requirements.txt`. GPU training packages are runtime-specific; see [cloud training](docs/cloud_training.md).
 
 `.venv` holds CPU torch + Ultralytics for validation and smoke runs only — it cannot train on a GPU. `.tools\tectonic.exe` compiles the paper offline. Both are gitignored.
 

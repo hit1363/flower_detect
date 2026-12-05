@@ -33,7 +33,7 @@ Draw a tight box around each clearly identifiable flower head or bloom and assig
 
 Use LabelImg, which is free, offline and writes YOLO `.txt` files directly. Install it once per member:
 
-    pip install labelImg
+    uv pip install --python .venv\Scripts\python.exe labelImg
     labelImg
 
 Then, in LabelImg: **Open Dir** the images folder, **Change Save Dir** to the labels folder, and tick the **YOLO** format button on the toolbar (it shows `.txt` when active). In `data/predefined_classes.txt`, enter these five names in this exact order so class IDs match the training configuration:
