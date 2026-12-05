@@ -14,6 +14,11 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+try:
+    from .flower_classes import NUM_CLASSES, validate_class_config
+except ImportError:
+    from flower_classes import NUM_CLASSES, validate_class_config
+
 
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / "supplementary" / "benchmark_results.csv"
@@ -118,7 +123,7 @@ def evaluate(checkpoint: Path, epoch: int, args, repo: Path, torch, gpu: str) ->
         "model_family": "YOLOv7",
         "variant": args.weights.name,
         "epoch": epoch,
-        "classes": 1,
+        "classes": NUM_CLASSES,
         "total_parameters": total,
         "trainable_parameters": trainable,
         "precision": precision,
@@ -177,15 +182,13 @@ def main() -> int:
         import yaml
         with args.data_yaml.open("r", encoding="utf-8") as stream:
             data = yaml.safe_load(stream)
-        if int(data.get("nc", len(data.get("names", [])))) != 1:
-            raise ValueError("YOLOv7 preflight expects exactly one class.")
+        class_names = validate_class_config(data)
         missing = [split for split in ("train", "val", "test") if not data.get(split) or not Path(data[split]).exists()]
         if missing:
             raise ValueError(f"Missing absolute dataset paths for: {', '.join(missing)}")
         sys.path.insert(0, str(repo))
         from models.experimental import attempt_load
         model = attempt_load(str(weights), map_location="cuda:0")
-        import torch.nn as nn
         with torch.no_grad():
             model(torch.zeros(1, 3, 640, 640, device="cuda:0"))
     except Exception as error:
@@ -221,6 +224,7 @@ def main() -> int:
     config = {
         "model_family": "YOLOv7",
         "variant": weights.name,
+        "class_names": class_names,
         "epochs": 30,
         "saved_epochs": [15, 30],
         "image_size": 640,

@@ -11,6 +11,11 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+try:
+    from .flower_classes import NUM_CLASSES, validate_class_config
+except ImportError:
+    from flower_classes import NUM_CLASSES, validate_class_config
+
 
 ROOT = Path(__file__).resolve().parents[1]
 RESULT_FIELDS = [
@@ -79,8 +84,10 @@ def main() -> int:
 
     with args.data_yaml.open("r", encoding="utf-8") as stream:
         data = yaml.safe_load(stream)
-    if int(data.get("nc", len(data.get("names", [])))) != 1:
-        print("This project expects exactly one class.", file=sys.stderr)
+    try:
+        class_names = validate_class_config(data)
+    except ValueError as error:
+        print(str(error), file=sys.stderr)
         return 2
     root = Path(data.get("path", "."))
     if not root.is_absolute():
@@ -114,6 +121,7 @@ def main() -> int:
         run_config = {
             "model_family": family,
             "checkpoint": checkpoint,
+            "class_names": class_names,
             "epochs": 30,
             "saved_epochs": [15, 30],
             "image_size": 640,
@@ -187,7 +195,7 @@ def main() -> int:
                 "model_family": family,
                 "variant": checkpoint,
                 "epoch": epoch,
-                "classes": 1,
+                "classes": NUM_CLASSES,
                 "total_parameters": total,
                 "trainable_parameters": trainable,
                 "precision": precision,

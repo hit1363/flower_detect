@@ -14,6 +14,11 @@ import json
 import sys
 from pathlib import Path
 
+try:
+    from .flower_classes import NUM_CLASSES
+except ImportError:
+    from flower_classes import NUM_CLASSES
+
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / "supplementary" / "benchmark_results.csv"
 RUNS = ROOT / "supplementary" / "runs"
@@ -64,8 +69,10 @@ def check_complete(table: dict[tuple[str, int], dict[str, str]]) -> list[str]:
             if row is None:
                 problems.append(f"{family} epoch {epoch}: no row")
                 continue
-            if str(row.get("classes", "")).strip() != "1":
-                problems.append(f"{family} epoch {epoch}: classes={row.get('classes')!r}, expected 1")
+            if str(row.get("classes", "")).strip() != str(NUM_CLASSES):
+                problems.append(
+                    f"{family} epoch {epoch}: classes={row.get('classes')!r}, expected {NUM_CLASSES}"
+                )
             for metric in METRICS:
                 try:
                     value = float(row[metric])
@@ -84,7 +91,7 @@ def tex_rows(table: dict[tuple[str, int], dict[str, str]]) -> list[str]:
             row = table[(family, epoch)]
             params = int(float(row["trainable_parameters"]))
             lines.append(
-                f"{family} & {VARIANTS[family]} & {epoch} & 1 & {params:,} & "
+                f"{family} & {VARIANTS[family]} & {epoch} & {NUM_CLASSES} & {params:,} & "
                 + " & ".join(f"{float(row[m]):.4f}" for m in METRICS)
                 + r" \\"
             )

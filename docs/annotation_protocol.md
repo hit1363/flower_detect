@@ -1,8 +1,18 @@
 # Annotation Protocol
 
-## Object definition
+## Classes and object definition
 
-Use one object class: flower. Draw one tight rectangular box around each clearly identifiable flower head or bloom. Exclude stems and leaves.
+Use five species classes in this exact YOLO class-ID order:
+
+| ID | Class name |
+|---:|---|
+| 0 | Rose |
+| 1 | Marigold |
+| 2 | Allamanda_blanchetii |
+| 3 | Ixora_coccinea |
+| 4 | Crown-of-thorns |
+
+Draw a tight box around each clearly identifiable flower head or bloom and assign its species class. Exclude stems and leaves. A photograph may contain more than one flower and more than one species; annotate each identifiable bloom separately.
 
 ## Include and exclude
 
@@ -26,15 +36,24 @@ Use LabelImg, which is free, offline and writes YOLO `.txt` files directly. Inst
     pip install labelImg
     labelImg
 
-Then, in LabelImg: **Open Dir** the images folder, **Change Save Dir** to the labels folder, and tick the **YOLO** format button on the toolbar (it shows `.txt` when active). In `data/predefined_classes.txt` write the single line `flower` so every box is class 0. Copy `dataset/Annotated/source/metadata.csv` next to the images and fill one row per image before annotation is called finished.
+Then, in LabelImg: **Open Dir** the images folder, **Change Save Dir** to the labels folder, and tick the **YOLO** format button on the toolbar (it shows `.txt` when active). In `data/predefined_classes.txt`, enter these five names in this exact order so class IDs match the training configuration:
+
+    Rose
+    Marigold
+    Allamanda_blanchetii
+    Ixora_coccinea
+    Crown-of-thorns
+
+Copy `dataset/Annotated/source/metadata.csv` next to the images and fill one row per image before annotation is called finished.
 
 ## YOLO label format
 
 Each image has a matching .txt file. Each object is one row:
 
     0 x_center y_center width height
+    4 x_center y_center width height
 
-Coordinates are normalized to the image width and height and must lie between 0 and 1. Class ID 0 maps to flower.
+Each row describes one flower box. Coordinates are normalized to the image width and height and must lie between 0 and 1. The first value must be an integer from 0 to 4 and maps to the class table above.
 
 ## Collection metadata
 
