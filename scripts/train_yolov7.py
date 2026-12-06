@@ -26,6 +26,13 @@ RESULTS = ROOT / "supplementary" / "benchmark_results.csv"
 OLD_SAVE_BRANCH = "elif ((epoch+1) % 25) == 0:"
 NEW_SAVE_BRANCH = "elif ((epoch+1) in (15, 30)) or ((epoch+1) % 25) == 0:"
 NUMPY_COMPAT_MARKER = 'np.trapz = '
+OLD_CACHE_SAVE = "        torch.save(x, path)  # save for next time\n"
+NEW_CACHE_SAVE = (
+    "        try:\n"
+    "            torch.save(x, path)  # save for next time\n"
+    "        except (OSError, RuntimeError):  # read-only dataset mounts cannot store the cache\n"
+    "            pass\n"
+)
 RESULT_FIELDS = [
     "model_family", "variant", "epoch", "classes", "total_parameters",
     "trainable_parameters", "precision", "recall", "f1", "map50",
@@ -58,6 +65,19 @@ def patch_numpy_compat(metrics_file: Path) -> None:
     import numpy
     if not hasattr(numpy, "trapz") and hasattr(numpy, "trapezoid"):
         numpy.trapz = numpy.trapezoid
+
+
+def patch_dataset_cache(datasets_file: Path) -> None:
+    source = datasets_file.read_text(encoding="utf-8")
+    if NEW_CACHE_SAVE in source:
+        return
+    if source.count(OLD_CACHE_SAVE) != 1:
+        raise RuntimeError(
+            "The YOLOv7 upstream label-cache code changed. Review utils/datasets.py before applying the cache patch."
+        )
+    # Upstream stores labels/*.cache beside the labels; Kaggle mounts the dataset read-only,
+    # so the scan succeeds and the save crashes. The cache is only a scan shortcut.
+    datasets_file.write_text(source.replace(OLD_CACHE_SAVE, NEW_CACHE_SAVE, 1), encoding="utf-8")
 
 
 def run_training(command: list[str], repo: Path, log_file: Path) -> int:
@@ -216,6 +236,9 @@ def main() -> int:
     weights = args.weights
     if not weights.is_absolute():
         weights = repo / weights
+    # Before the import below: the compatibility check loads utils.datasets, and the evaluation
+    # later in this process reuses that already-imported module.
+    patch_dataset_cache(repo / "utils" / "datasets.py")
     try:
         import yaml
         with args.data_yaml.open("r", encoding="utf-8") as stream:

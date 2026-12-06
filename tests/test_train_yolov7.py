@@ -5,14 +5,26 @@ from pathlib import Path
 
 try:
     from scripts.train_yolov7 import (
+        NEW_CACHE_SAVE,
         NEW_SAVE_BRANCH,
+        OLD_CACHE_SAVE,
         OLD_SAVE_BRANCH,
+        patch_dataset_cache,
         patch_epoch_saves,
         patch_numpy_compat,
         run_training,
     )
 except ImportError:
-    from train_yolov7 import NEW_SAVE_BRANCH, OLD_SAVE_BRANCH, patch_epoch_saves, patch_numpy_compat, run_training
+    from train_yolov7 import (
+        NEW_CACHE_SAVE,
+        NEW_SAVE_BRANCH,
+        OLD_CACHE_SAVE,
+        OLD_SAVE_BRANCH,
+        patch_dataset_cache,
+        patch_epoch_saves,
+        patch_numpy_compat,
+        run_training,
+    )
 
 
 class UpstreamPatchTests(unittest.TestCase):
@@ -44,6 +56,23 @@ class UpstreamPatchTests(unittest.TestCase):
         train.write_text("print('upstream changed')\n", encoding="utf-8")
         with self.assertRaises(RuntimeError):
             patch_epoch_saves(train)
+
+    def test_dataset_cache_patch_survives_a_read_only_dataset(self):
+        # Kaggle mounts the dataset read-only, so upstream's unconditional torch.save crashes after the scan.
+        datasets = self.dir / "datasets.py"
+        datasets.write_text(f"def cache_labels(self):\n{OLD_CACHE_SAVE}", encoding="utf-8")
+        patch_dataset_cache(datasets)
+        patch_dataset_cache(datasets)
+        patch_dataset_cache(datasets)
+        text = datasets.read_text(encoding="utf-8")
+        self.assertEqual(text.count(NEW_CACHE_SAVE), 1)
+        compile(text, "datasets.py", "exec")
+
+    def test_dataset_cache_patch_rejects_a_changed_upstream(self):
+        datasets = self.dir / "datasets.py"
+        datasets.write_text("print('upstream changed')\n", encoding="utf-8")
+        with self.assertRaises(RuntimeError):
+            patch_dataset_cache(datasets)
 
 
 class RunTrainingTests(unittest.TestCase):
