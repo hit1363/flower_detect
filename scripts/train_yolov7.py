@@ -62,10 +62,13 @@ def patch_numpy_compat(metrics_file: Path) -> None:
 
 def run_training(command: list[str], repo: Path, log_file: Path) -> int:
     """Run the upstream trainer, copying its output to the console and to log_file."""
+    # Cloud runtimes preinstall wandb, so upstream's `elif self.wandb:` branch calls wandb.init()
+    # and crashes with "No API key configured". Disabled mode needs no key and no network.
+    env = {**os.environ, "WANDB_MODE": "disabled"}
     log_file.parent.mkdir(parents=True, exist_ok=True)
     with log_file.open("w", encoding="utf-8") as log:
         process = subprocess.Popen(
-            command, cwd=repo, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            command, cwd=repo, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             text=True, errors="replace", bufsize=1,
         )
         assert process.stdout is not None

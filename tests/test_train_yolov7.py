@@ -1,3 +1,4 @@
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,9 +9,10 @@ try:
         OLD_SAVE_BRANCH,
         patch_epoch_saves,
         patch_numpy_compat,
+        run_training,
     )
 except ImportError:
-    from train_yolov7 import NEW_SAVE_BRANCH, OLD_SAVE_BRANCH, patch_epoch_saves, patch_numpy_compat
+    from train_yolov7 import NEW_SAVE_BRANCH, OLD_SAVE_BRANCH, patch_epoch_saves, patch_numpy_compat, run_training
 
 
 class UpstreamPatchTests(unittest.TestCase):
@@ -42,6 +44,16 @@ class UpstreamPatchTests(unittest.TestCase):
         train.write_text("print('upstream changed')\n", encoding="utf-8")
         with self.assertRaises(RuntimeError):
             patch_epoch_saves(train)
+
+
+class RunTrainingTests(unittest.TestCase):
+    def test_child_runs_with_wandb_disabled(self):
+        # Cloud runtimes preinstall wandb; upstream's trainer then insists on an API key.
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "child.log"
+            code = "import os; print(os.environ['WANDB_MODE'])"
+            self.assertEqual(run_training([sys.executable, "-c", code], Path(tmp), log), 0)
+            self.assertEqual(log.read_text(encoding="utf-8").strip(), "disabled")
 
 
 if __name__ == "__main__":
