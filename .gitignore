@@ -17,3 +17,5 @@ supplementary/runs/
 .tools/
 *.pt
 *.onnx
+*.zip
+*.part

@@ -7,6 +7,7 @@ import argparse
 import csv
 import inspect
 import json
+import os
 import platform
 import shutil
 import subprocess
@@ -171,6 +172,9 @@ def main() -> int:
     except ImportError as error:
         print(f"Install the YOLOv7 dependencies in the cloud runtime first: {error}", file=sys.stderr)
         return 2
+    if tuple(map(int, torch.__version__.split("+", 1)[0].split(".")[:2])) >= (2, 6):
+        # YOLOv7 checkpoints are trusted full-model pickles from upstream or this run.
+        os.environ.setdefault("TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD", "1")
     if not torch.cuda.is_available():
         print("A CUDA GPU is required for this cloud benchmark. Select a Colab or Kaggle GPU runtime.", file=sys.stderr)
         return 2

@@ -10,7 +10,7 @@ import yaml
 
 from scripts import build_submission
 from scripts.flower_classes import CLASS_NAMES, NUM_CLASSES, validate_class_config
-from scripts.prepare_dataset import choose_group_splits, split_source, validate_source
+from scripts.prepare_dataset import _ensure_metadata_rows, choose_group_splits, split_source, validate_source
 
 
 class DatasetFixture:
@@ -84,6 +84,46 @@ class PrepareDatasetTests(unittest.TestCase):
             self.assertTrue((output / "images" / split).is_dir())
             self.assertTrue((output / "labels" / split).is_dir())
             self.assertEqual(len(list((output / "images" / split).iterdir())), len(list((output / "labels" / split).iterdir())))
+
+    def test_metadata_adds_species_hints_without_overwriting_existing_values(self):
+        metadata_path = self.fixture.source / "metadata.csv"
+        with metadata_path.open("r", newline="", encoding="utf-8") as stream:
+            rows = list(csv.DictReader(stream))
+            fields = list(rows[0])
+        fields.append("source_species")
+        rows[0]["collector"] = "member-1"
+        rows[0]["source_species"] = ""
+        rows[1]["source_species"] = "Marigold"
+        with metadata_path.open("w", newline="", encoding="utf-8") as stream:
+            writer = csv.DictWriter(stream, fieldnames=fields)
+            writer.writeheader()
+            writer.writerows(rows)
+
+        _ensure_metadata_rows(self.fixture.source, [
+            {"image": "g00_c0.jpg", "original_path": "Rose/IMG_0001.HEIC"},
+            {"image": "g00_c1.jpg", "original_path": "Rose/IMG_0002.HEIC"},
+            {"image": "new.jpg", "original_path": "Ixora_coccinea/IMG_0003.HEIC"},
+        ])
+
+        with metadata_path.open("r", newline="", encoding="utf-8") as stream:
+            updated = {row["image"]: row for row in csv.DictReader(stream)}
+        self.assertEqual(updated["g00_c0.jpg"]["source_species"], "Rose")
+        self.assertEqual(updated["g00_c0.jpg"]["collector"], "member-1")
+        self.assertEqual(updated["g00_c1.jpg"]["source_species"], "Marigold")
+        self.assertEqual(updated["new.jpg"]["source_species"], "Ixora_coccinea")
+
+    def test_validation_rejects_blank_capture_group(self):
+        metadata_path = self.fixture.source / "metadata.csv"
+        with metadata_path.open("r", newline="", encoding="utf-8") as stream:
+            rows = list(csv.DictReader(stream))
+            fields = list(rows[0])
+        rows[0]["capture_group"] = ""
+        with metadata_path.open("w", newline="", encoding="utf-8") as stream:
+            writer = csv.DictWriter(stream, fieldnames=fields)
+            writer.writeheader()
+            writer.writerows(rows)
+        with self.assertRaisesRegex(ValueError, "Every metadata row needs a filename and capture_group"):
+            validate_source(self.fixture.source, 50)
 
     def test_validation_rejects_missing_labels_metadata_and_class_coverage(self):
         (self.fixture.labels / "g00_c0.txt").unlink()

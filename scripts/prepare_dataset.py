@@ -25,7 +25,7 @@ SOURCE = ROOT / "dataset" / "Annotated" / "source"
 ORIGINALS = ROOT / "dataset" / "Original"
 DEFAULT_OUTPUT = ROOT / "dataset" / "Annotated" / "split"
 CONVERSION_FIELDS = ["image", "original_path"]
-METADATA_FIELDS = ["image", "capture_group", "collector", "captured_at", "location", "lighting", "background", "notes"]
+METADATA_FIELDS = ["image", "capture_group", "collector", "captured_at", "location", "lighting", "background", "notes", "source_species"]
 IMPORT_SUFFIXES = {".heic", ".jpg", ".jpeg"}
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 SPLITS = ("train", "val", "test")
@@ -261,7 +261,13 @@ def _ensure_metadata_rows(source: Path, records: list[dict[str, str]]) -> None:
         fieldnames = METADATA_FIELDS.copy()
         rows = []
 
+    changed = not metadata_path.exists()
+    if "source_species" not in fieldnames:
+        fieldnames.append("source_species")
+        changed = True
+
     known: set[str] = set()
+    rows_by_image: dict[str, dict[str, str]] = {}
     for row in rows:
         image = (row.get("image") or "").strip()
         if not image:
@@ -269,16 +275,25 @@ def _ensure_metadata_rows(source: Path, records: list[dict[str, str]]) -> None:
         if image.casefold() in known:
             fail(f"metadata.csv contains a duplicate row for {image}.")
         known.add(image.casefold())
+        rows_by_image[image.casefold()] = row
 
-    changed = not metadata_path.exists()
     for record in records:
         image = record["image"]
-        if image.casefold() not in known:
+        key = image.casefold()
+        row = rows_by_image.get(key)
+        if row is None:
             row = {field: "" for field in fieldnames}
             row["image"] = image
             rows.append(row)
-            known.add(image.casefold())
+            rows_by_image[key] = row
+            known.add(key)
             changed = True
+
+        if not (row.get("source_species") or "").strip():
+            folder = PurePosixPath(record["original_path"].replace("\\", "/")).parent.name
+            if folder in CLASS_NAMES:
+                row["source_species"] = folder
+                changed = True
     if changed:
         _write_csv_atomically(metadata_path, fieldnames, rows)
 

@@ -5,7 +5,7 @@ Five-class flower object detection, four-member group project: six YOLO families
 ## Current state
 
 - The prep and training workflow expects five labeled species; test and GPU runs are separate steps.
-- `dataset/Annotated/source/` is empty. A partial download under `dataset/Original/` is not input to the pipeline until it is complete, extracted, and annotated with YOLO boxes.
+- `dataset/Annotated/source/` currently contains 689 converted JPEGs and their source manifest. YOLO box labels are not yet present, and `capture_group` values still need to be filled before validation, splitting, or training.
 - `paper/main.pdf` is still the earlier draft: the local Tectonic build could not fetch its missing bundle, so rebuild from `paper/main.tex` before printing.
 
 ## Quick start

@@ -58,3 +58,5 @@ Each row describes one flower box. Coordinates are normalized to the image width
 ## Collection metadata
 
 Fill one row per annotated source image in metadata.csv. Use capture_group for a burst or set of photos taken from the same spot during the same short session; this prevents near-duplicate leakage across train, validation and test splits.
+
+The optional `source_species` column is copied from the original collection folder as an annotation hint. Verify the visible blooms in each photo and label every identifiable species; a hint does not replace YOLO boxes or determine the capture group.
