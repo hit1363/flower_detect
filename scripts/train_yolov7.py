@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / "supplementary" / "benchmark_results.csv"
 OLD_SAVE_BRANCH = "elif ((epoch+1) % 25) == 0:"
 NEW_SAVE_BRANCH = "elif ((epoch+1) in (15, 30)) or ((epoch+1) % 25) == 0:"
+NUMPY_COMPAT_MARKER = 'np.trapz = '
 RESULT_FIELDS = [
     "model_family", "variant", "epoch", "classes", "total_parameters",
     "trainable_parameters", "precision", "recall", "f1", "map50",
@@ -43,6 +44,17 @@ def patch_epoch_saves(train_file: Path) -> None:
         )
     # Upstream saves epoch 0, every 25 epochs, and the final five; add the required 15th epoch.
     train_file.write_text(source.replace(OLD_SAVE_BRANCH, NEW_SAVE_BRANCH, 1), encoding="utf-8")
+
+
+def patch_numpy_compat(metrics_file: Path) -> None:
+    if NUMPY_COMPAT_MARKER in (source := metrics_file.read_text(encoding="utf-8")):
+        return
+    # NumPy 2 removed np.trapz, which upstream YOLOv7's utils/metrics.py still calls during validation.
+    shim = (
+        "\n\nif not hasattr(np, \"trapz\") and hasattr(np, \"trapezoid\"):\n"
+        "    np.trapz = np.trapezoid  # removed in NumPy 2; upstream YOLOv7 still calls it\n"
+    )
+    metrics_file.write_text(source + shim, encoding="utf-8")
 
 
 def append_result(path: Path, row: dict[str, object]) -> None:
@@ -203,6 +215,7 @@ def main() -> int:
         return 0
 
     patch_epoch_saves(train_file)
+    patch_numpy_compat(repo / "utils" / "metrics.py")
 
     command = [
         sys.executable, str(train_file),
