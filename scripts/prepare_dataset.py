@@ -144,9 +144,11 @@ def validate_source(
             if image_classes[image.name][class_id]
         }
         if len(class_groups) < MIN_CAPTURE_GROUPS_PER_CLASS:
-            fail(
-                f"Class {class_name} appears in {len(class_groups)} capture groups; "
-                f"at least {MIN_CAPTURE_GROUPS_PER_CLASS} are required for all splits."
+            print(
+                f"WARNING: class {class_name} appears in {len(class_groups)} capture groups; "
+                f"{MIN_CAPTURE_GROUPS_PER_CLASS} are needed for a group-aware split, "
+                "so the split will fall back to image level.",
+                file=sys.stderr,
             )
     return images, metadata, image_classes
 
@@ -458,6 +460,50 @@ def choose_group_splits(
     return {image.name: assignment[metadata[image.name]["capture_group"]] for image in images}
 
 
+def choose_image_splits(
+    images: list[Path],
+    image_classes: dict[str, Counter[int]],
+    seed: int,
+) -> dict[str, str]:
+    # Fallback for datasets with too few capture groups: stratify per class, not per group.
+    rng = random.Random(seed)
+    order = list(images)
+    rng.shuffle(order)
+    total_boxes = Counter()
+    for counts in image_classes.values():
+        total_boxes.update(counts)
+    target_images = {split: len(images) * RATIOS[split] for split in SPLITS}
+    target_boxes = {
+        split: {class_id: total_boxes[class_id] * RATIOS[split] for class_id in range(NUM_CLASSES)}
+        for split in SPLITS
+    }
+    image_counts = {split: 0 for split in SPLITS}
+    box_counts = {split: Counter() for split in SPLITS}
+
+    def cost(image: Path, split: str) -> float:
+        counts = image_classes[image.name]
+        image_cost = sum(
+            ((image_counts[name] + (1 if name == split else 0) - target_images[name])
+             / max(target_images[name], 1)) ** 2
+            for name in SPLITS
+        )
+        class_cost = 0.0
+        for class_id in range(NUM_CLASSES):
+            for name in SPLITS:
+                count = box_counts[name][class_id] + (counts[class_id] if name == split else 0)
+                target = target_boxes[name][class_id]
+                class_cost += ((count - target) / max(target, 1)) ** 2
+        return image_cost + class_cost
+
+    assignment: dict[str, str] = {}
+    for image in order:
+        selected = min(SPLITS, key=lambda split: cost(image, split))
+        assignment[image.name] = selected
+        image_counts[selected] += 1
+        box_counts[selected].update(image_classes[image.name])
+    return assignment
+
+
 def split_source(source: Path, output: Path, minimum_images: int, seed: int) -> None:
     images, metadata, image_classes = validate_source(source, minimum_images)
     source_resolved = source.resolve()
@@ -467,7 +513,13 @@ def split_source(source: Path, output: Path, minimum_images: int, seed: int) -> 
     if output.exists() and any(output.iterdir()):
         fail(f"Split output already contains files; choose a new folder: {output}")
 
-    assignments = choose_group_splits(images, metadata, image_classes, seed)
+    try:
+        assignments = choose_group_splits(images, metadata, image_classes, seed)
+        strategy = f"group_seed{seed}"
+    except ValueError as error:
+        print(f"WARNING: {error} Falling back to an image-level split.", file=sys.stderr)
+        assignments = choose_image_splits(images, image_classes, seed)
+        strategy = f"image_level_seed{seed}"
     counts = {split: 0 for split in SPLITS}
     class_counts = {split: Counter() for split in SPLITS}
     for image in images:
@@ -484,7 +536,7 @@ def split_source(source: Path, output: Path, minimum_images: int, seed: int) -> 
         fail("A class is missing from a split. Add capture groups or adjust the collection grouping.")
 
     with (output / "split_manifest.csv").open("w", newline="", encoding="utf-8") as stream:
-        writer = csv.DictWriter(stream, fieldnames=["image", "capture_group", "collector", "split", "classes"])
+        writer = csv.DictWriter(stream, fieldnames=["image", "capture_group", "collector", "split", "classes", "split_strategy"])
         writer.writeheader()
         for image in images:
             row = metadata[image.name]
@@ -494,6 +546,7 @@ def split_source(source: Path, output: Path, minimum_images: int, seed: int) -> 
                 "collector": row.get("collector", ""),
                 "split": assignments[image.name],
                 "classes": ";".join(CLASS_NAMES[class_id] for class_id in sorted(image_classes[image.name])),
+                "split_strategy": strategy,
             })
     (output / "data.yaml").write_text(
         "path: " + json.dumps(output.resolve().as_posix()) + "\n"
@@ -506,7 +559,7 @@ def split_source(source: Path, output: Path, minimum_images: int, seed: int) -> 
     print(f"Split {len(images)} images: " + ", ".join(f"{key}={counts[key]}" for key in SPLITS))
     for class_id, class_name in enumerate(CLASS_NAMES):
         print(f"  {class_name}: " + ", ".join(f"{split}={class_counts[split][class_id]}" for split in SPLITS))
-    print(f"Created {output / 'data.yaml'} with seed {seed}.")
+    print(f"Created {output / 'data.yaml'} with {strategy}.")
 
 
 def main() -> int:

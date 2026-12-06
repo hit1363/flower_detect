@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import csv
+import io
 import tempfile
 import unittest
+from contextlib import redirect_stderr
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -149,8 +151,10 @@ class PrepareDatasetTests(unittest.TestCase):
             (self.fixture.labels / f"g{group_index:02d}_c4.txt").write_text(
                 "0 0.5 0.5 0.4 0.4\n", encoding="utf-8"
             )
-        with self.assertRaisesRegex(ValueError, "Crown-of-thorns appears in 2 capture groups"):
+        # Too few capture groups is a warning now; the split falls back to image level.
+        with redirect_stderr(io.StringIO()) as warning:
             validate_source(self.fixture.source, 50)
+        self.assertIn("Crown-of-thorns appears in 2 capture groups", warning.getvalue())
 
     def test_validation_rejects_invalid_class_or_box_and_duplicate_images(self):
         label = self.fixture.labels / "g00_c0.txt"
@@ -166,6 +170,39 @@ class PrepareDatasetTests(unittest.TestCase):
         (self.fixture.images / "g00_c1.jpg").write_bytes((self.fixture.images / "g00_c0.jpg").read_bytes())
         with self.assertRaisesRegex(ValueError, "Duplicate image content"):
             validate_source(self.fixture.source, 50)
+
+    def test_split_falls_back_to_image_level_when_groups_are_insufficient(self):
+        source = self.root / "sparse"
+        images, labels = source / "images", source / "labels"
+        images.mkdir(parents=True)
+        labels.mkdir()
+        rows = []
+        # No capture group holds all five classes, so a group-aware split is impossible.
+        layout = {0: [0, 1], 1: [0, 1], 2: [2], 3: [2], 4: [3]}
+        for class_id, groups in layout.items():
+            for group in groups:
+                for copy_index in range(6):
+                    name = f"g{group}_c{class_id}_{copy_index}.jpg"
+                    (images / name).write_bytes(f"{group}-{class_id}-{copy_index}".encode())
+                    (labels / f"{Path(name).stem}.txt").write_text(
+                        f"{class_id} 0.5 0.5 0.4 0.4\n", encoding="utf-8"
+                    )
+                    rows.append({"image": name, "capture_group": f"burst-{group:02d}", "collector": "m01"})
+        with (source / "metadata.csv").open("w", newline="", encoding="utf-8") as stream:
+            writer = csv.DictWriter(stream, fieldnames=["image", "capture_group", "collector"])
+            writer.writeheader()
+            writer.writerows(rows)
+
+        output = self.root / "sparse-split"
+        with redirect_stderr(io.StringIO()):
+            split_source(source, output, minimum_images=len(rows), seed=42)
+        with (output / "split_manifest.csv").open("r", newline="", encoding="utf-8") as stream:
+            manifest = list(csv.DictReader(stream))
+        self.assertEqual({row["split_strategy"] for row in manifest}, {"image_level_seed42"})
+        config = yaml.safe_load((output / "data.yaml").read_text(encoding="utf-8"))
+        self.assertEqual(config["nc"], NUM_CLASSES)
+        for split in ("train", "val", "test"):
+            self.assertTrue(list((output / "images" / split).glob("*.jpg")))
 
     def test_split_refuses_existing_output(self):
         output = self.root / "split"

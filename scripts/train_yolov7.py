@@ -212,7 +212,7 @@ def main() -> int:
         "--data", str(args.data_yaml.resolve()),
         "--img-size", "640", "640",
         "--weights", str(weights),
-        "--hyp", "data/hyp.scratch.custom.yaml",
+        "--hyp", "data/hyp.scratch.tiny.yaml",
         "--epochs", "30",
         "--project", str(args.runs_dir.resolve()),
         "--name", "yolov7",

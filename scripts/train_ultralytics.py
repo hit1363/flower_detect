@@ -92,7 +92,7 @@ def main() -> int:
     root = Path(data.get("path", "."))
     if not root.is_absolute():
         root = (args.data_yaml.parent / root).resolve()
-    missing_splits = [split for split in ("train", "val", "test") if not (root / data[split]).is_dir()]
+    missing_splits = [split for split in ("train", "val", "test") if not (root / str(data.get(split, ""))).is_dir()]
     if missing_splits:
         print(f"Missing dataset split folders: {', '.join(missing_splits)}. Run prepare_dataset.py split first.", file=sys.stderr)
         return 2
@@ -211,7 +211,7 @@ def main() -> int:
                 "gpu": gpu,
                 "run_directory": str(run_dir),
             }
-            append_result(run_dir / "results.csv", result)
+            append_result(run_dir / "test_metrics.csv", result)
             append_result(args.results_csv, result)
             print(f"Recorded {family} epoch {epoch} test metrics.")
     return 0
