@@ -47,14 +47,33 @@ def patch_epoch_saves(train_file: Path) -> None:
 
 
 def patch_numpy_compat(metrics_file: Path) -> None:
-    if NUMPY_COMPAT_MARKER in (source := metrics_file.read_text(encoding="utf-8")):
-        return
     # NumPy 2 removed np.trapz, which upstream YOLOv7's utils/metrics.py still calls during validation.
     shim = (
         "\n\nif not hasattr(np, \"trapz\") and hasattr(np, \"trapezoid\"):\n"
         "    np.trapz = np.trapezoid  # removed in NumPy 2; upstream YOLOv7 still calls it\n"
     )
-    metrics_file.write_text(source + shim, encoding="utf-8")
+    if NUMPY_COMPAT_MARKER not in (source := metrics_file.read_text(encoding="utf-8")):
+        metrics_file.write_text(source + shim, encoding="utf-8")
+    # The preflight already imported utils.metrics, so its patched copy is not re-read: patch this process too.
+    import numpy
+    if not hasattr(numpy, "trapz") and hasattr(numpy, "trapezoid"):
+        numpy.trapz = numpy.trapezoid
+
+
+def run_training(command: list[str], repo: Path, log_file: Path) -> int:
+    """Run the upstream trainer, copying its output to the console and to log_file."""
+    log_file.parent.mkdir(parents=True, exist_ok=True)
+    with log_file.open("w", encoding="utf-8") as log:
+        process = subprocess.Popen(
+            command, cwd=repo, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, errors="replace", bufsize=1,
+        )
+        assert process.stdout is not None
+        for line in process.stdout:
+            sys.stdout.write(line)
+            log.write(line)
+            log.flush()
+        return process.wait()
 
 
 def append_result(path: Path, row: dict[str, object]) -> None:
@@ -207,6 +226,7 @@ def main() -> int:
         model = attempt_load(str(weights), map_location="cuda:0")
         with torch.no_grad():
             model(torch.zeros(1, 3, 640, 640, device="cuda:0"))
+        import train as _upstream_train  # noqa: F401  the trainer's own imports are the ones that break in cloud runtimes
     except Exception as error:
         print(f"YOLOv7 compatibility check failed: {error}", file=sys.stderr)
         return 2
@@ -257,7 +277,12 @@ def main() -> int:
     (args.runs_dir.resolve() / "yolov7_run_config.json").write_text(
         json.dumps(config, indent=2), encoding="utf-8"
     )
-    subprocess.run(command, cwd=repo, check=True)
+    log_file = args.runs_dir.resolve() / "yolov7_train.log"
+    returncode = run_training(command, repo, log_file)
+    if returncode:
+        raise RuntimeError(
+            f"YOLOv7 training exited with status {returncode}. Full output: {log_file}"
+        )
 
     checkpoints = run_dir / "weights"
     normalized = run_dir / "checkpoints"

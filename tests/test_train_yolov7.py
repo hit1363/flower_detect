@@ -27,6 +27,9 @@ class UpstreamPatchTests(unittest.TestCase):
         text = metrics.read_text(encoding="utf-8")
         self.assertEqual(text.count("np.trapz = "), 1)
         self.assertIn("np.trapezoid", text)
+        import numpy
+
+        self.assertTrue(hasattr(numpy, "trapz"), "preflight-loaded numpy needs the shim too")
 
     def test_epoch_save_patch_replaces_the_upstream_anchor(self):
         train = self.dir / "train.py"
