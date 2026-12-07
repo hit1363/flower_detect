@@ -293,7 +293,7 @@ def main() -> int:
             # The official recipe trains from scratch by building the model from --cfg, never from a checkpoint.
             from models.yolo import Model
 
-            model = Model(str(cfg), ch=3, nc=len(class_names), anchors=None)
+            model = Model(str(cfg), ch=3, nc=len(class_names), anchors=None).to("cuda:0")
         else:
             model = attempt_load(str(weights), map_location="cuda:0")
         with torch.no_grad():
