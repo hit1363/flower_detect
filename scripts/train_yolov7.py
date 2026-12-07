@@ -192,7 +192,7 @@ def evaluate(checkpoint: Path, epoch: int, args, repo: Path, torch, gpu: str) ->
         exist_ok=True,
         task="test",
         rect=True,
-        cache_images=False,
+        cache_images=True,
         image_weights=False,
         quad=False,
         workers=args.workers,
@@ -326,6 +326,7 @@ def main() -> int:
     command = [
         sys.executable, str(train_file),
         "--workers", str(args.workers),
+        "--cache-images",  # decode 620 large JPEGs once instead of every epoch
         "--device", args.device,
         "--batch-size", str(args.batch),
         "--data", str(args.data_yaml.resolve()),
@@ -356,6 +357,7 @@ def main() -> int:
         "image_size": 640,
         "batch_size": args.batch,
         "workers": args.workers,
+        "cache_images": True,
         "seed": 2,
         "dataset_yaml": str(args.data_yaml.resolve()),
         "upstream_revision": revision,
