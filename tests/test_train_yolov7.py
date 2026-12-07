@@ -115,6 +115,17 @@ class RunTrainingTests(unittest.TestCase):
             self.assertEqual(run_training([sys.executable, "-c", code], Path(tmp), log), 0)
             self.assertEqual(log.read_text(encoding="utf-8").strip(), "disabled")
 
+    def test_child_output_is_relayed_promptly(self):
+        # A piped child holds its output until its buffer fills: that looked like a hang on Kaggle.
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "child.log"
+            code = "import os; print(os.environ['PYTHONUNBUFFERED'], os.environ['TQDM_MININTERVAL'])"
+            stdout = mock.MagicMock()
+            with mock.patch("sys.stdout", stdout):
+                self.assertEqual(run_training([sys.executable, "-c", code], Path(tmp), log), 0)
+            self.assertEqual(log.read_text(encoding="utf-8").strip(), "1 30")
+            stdout.flush.assert_called()
+
 
 class PreflightModelTests(unittest.TestCase):
     """The from-scratch model must land on the device its dummy input uses.

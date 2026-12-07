@@ -118,8 +118,9 @@ def run_training(command: list[str], repo: Path, log_file: Path) -> int:
     """Run the upstream trainer, copying its output to the console and to log_file."""
     # Cloud runtimes preinstall wandb, so upstream's `elif self.wandb:` branch calls wandb.init()
     # and crashes with "No API key configured". Disabled mode needs no key and no network.
-    # Upstream attains progress bars with \r, which become thousands of lines once piped here.
-    env = {**os.environ, "WANDB_MODE": "disabled", "TQDM_DISABLE": "1"}
+    # Unbuffered: a piped child otherwise holds its output until the buffer fills, which looks
+    # like a hang. Progress bars redraw every 30 s instead of every batch so the log stays readable.
+    env = {**os.environ, "WANDB_MODE": "disabled", "PYTHONUNBUFFERED": "1", "TQDM_MININTERVAL": "30"}
     log_file.parent.mkdir(parents=True, exist_ok=True)
     with log_file.open("w", encoding="utf-8") as log:
         process = subprocess.Popen(
@@ -127,10 +128,12 @@ def run_training(command: list[str], repo: Path, log_file: Path) -> int:
             text=True, errors="replace", bufsize=1,
         )
         assert process.stdout is not None
-        for line in process.stdout:
-            sys.stdout.write(line)
-            log.write(line)
-            log.flush()
+        with process.stdout:
+            for line in process.stdout:
+                sys.stdout.write(line)
+                sys.stdout.flush()  # the console is a pipe on cloud runtimes; a stale buffer looks hung
+                log.write(line)
+                log.flush()
         return process.wait()
 
 
