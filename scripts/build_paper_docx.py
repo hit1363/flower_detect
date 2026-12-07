@@ -38,9 +38,12 @@ add_p("Comparative Evaluation of YOLO Detectors for Five-Class Flower Detection 
       style="paper title", align=WD_ALIGN_PARAGRAPH.CENTER, space_after=12)
 
 # 2. Authors
-p_auth = add_p("Md. Hasibul Tamim, Co-Author Two, Co-Author Three, Co-Author Four", 
+p_auth = add_p("Md Hasibul Islam Tamim, MD. Musha Mia, MD Sazzadur Rahman Sakib, MD. Arif Hossain Raju", 
                style="Author", align=WD_ALIGN_PARAGRAPH.CENTER, space_after=4)
-p_aff = add_p("Department of Computer Science and Engineering, University, City, Country\nEmail: hasibulislam1363@gmail.com", 
+p_aff = add_p("Department of Computer Science and Engineering, Uttara University, Dhaka 1230, Bangladesh\n"
+              "Md Hasibul Islam Tamim: 2231081023@uttarauniversity.edu.bd | MD. Musha Mia: 2231081009@uttarauniversity.edu.bd | "
+              "MD Sazzadur Rahman Sakib: 2231081029@uttarauniversity.edu.bd | MD. Arif Hossain Raju: 2231081037@uttarauniversity.edu.bd\n"
+              "Degree of Bachelor of Science in Computer Science and Engineering", 
               style="Affiliation", align=WD_ALIGN_PARAGRAPH.CENTER, space_after=14)
 
 # Section break to start 2-column body
