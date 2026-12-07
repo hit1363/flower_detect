@@ -13,6 +13,7 @@ try:
         OLD_CACHE_SAVE,
         OLD_SAVE_BRANCH,
         OLD_WANDB_IMPORT,
+        build_preflight_model,
         patch_dataset_cache,
         patch_epoch_saves,
         patch_numpy_compat,
@@ -27,6 +28,7 @@ except ImportError:
         OLD_CACHE_SAVE,
         OLD_SAVE_BRANCH,
         OLD_WANDB_IMPORT,
+        build_preflight_model,
         patch_dataset_cache,
         patch_epoch_saves,
         patch_numpy_compat,
@@ -112,6 +114,37 @@ class RunTrainingTests(unittest.TestCase):
             code = "import os; print(os.environ['WANDB_MODE'])"
             self.assertEqual(run_training([sys.executable, "-c", code], Path(tmp), log), 0)
             self.assertEqual(log.read_text(encoding="utf-8").strip(), "disabled")
+
+
+class PreflightModelTests(unittest.TestCase):
+    """The from-scratch model must land on the device its dummy input uses.
+
+    A CPU-only test cannot catch the regression: an unmoved model and a CPU input agree by
+    accident. 'meta' reproduces the Kaggle CUDA mismatch without a GPU.
+    """
+
+    repo = Path(__file__).resolve().parents[1] / ".tools" / "yolov7_src"
+    cfg = repo / "cfg" / "training" / "yolov7-tiny.yaml"
+
+    def setUp(self):
+        if not self.cfg.is_file():
+            self.skipTest(f"upstream checkout not available: {self.cfg}")
+        sys.path.insert(0, str(self.repo))
+
+    def test_from_scratch_model_is_moved_to_the_input_device(self):
+        model = build_preflight_model(self.repo, self.cfg, num_classes=5, device="meta", weights=None)
+        self.assertEqual(next(model.parameters()).device.type, "meta")
+
+    def test_unmoved_model_reproduces_the_mismatch(self):
+        # Guards the test itself: if this ever stops raising, the check above proves nothing.
+        from models.yolo import Model
+
+        import torch
+
+        unmoved = Model(str(self.cfg), ch=3, nc=5, anchors=None)
+        with self.assertRaises(RuntimeError):
+            with torch.no_grad():
+                unmoved(torch.zeros(1, 3, 640, 640, device="meta"))
 
 
 if __name__ == "__main__":

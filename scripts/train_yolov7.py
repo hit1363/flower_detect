@@ -158,6 +158,24 @@ def parameter_counts(checkpoint: Path, repo: Path, torch) -> tuple[int, int]:
     return sum(p.numel() for p in parameters), sum(p.numel() for p in parameters if p.requires_grad)
 
 
+def build_preflight_model(repo: Path, cfg: Path, num_classes: int, device: str, weights: Path | None):
+    """Build the model the way the trainer will, and prove it forwards on `device`."""
+    import torch
+
+    sys.path.insert(0, str(repo))
+    from models.yolo import Model
+    from models.experimental import attempt_load
+
+    if weights is not None:
+        model = attempt_load(str(weights), map_location=device)
+    else:
+        # The official recipe trains from scratch by building the model from --cfg, never from a checkpoint.
+        model = Model(str(cfg), ch=3, nc=num_classes, anchors=None).to(device)
+    with torch.no_grad():
+        model(torch.zeros(1, 3, 640, 640, device=device))
+    return model
+
+
 def evaluate(checkpoint: Path, epoch: int, args, repo: Path, torch, gpu: str) -> None:
     sys.path.insert(0, str(repo))
     import test as yolov7_test  # imported from the upstream YOLOv7 checkout
@@ -269,6 +287,7 @@ def main() -> int:
         print("A CUDA GPU is required for this cloud benchmark. Select a Colab or Kaggle GPU runtime.", file=sys.stderr)
         return 2
     gpu = torch.cuda.get_device_name(0)
+    device = "cuda:0"  # one binding: the preflight model and its dummy input must not drift apart
     weights = args.weights
     if weights is not None and not weights.is_absolute():
         weights = repo / weights
@@ -288,16 +307,7 @@ def main() -> int:
         if missing:
             raise ValueError(f"Missing absolute dataset paths for: {', '.join(missing)}")
         sys.path.insert(0, str(repo))
-        from models.experimental import attempt_load
-        if weights is None:
-            # The official recipe trains from scratch by building the model from --cfg, never from a checkpoint.
-            from models.yolo import Model
-
-            model = Model(str(cfg), ch=3, nc=len(class_names), anchors=None).to("cuda:0")
-        else:
-            model = attempt_load(str(weights), map_location="cuda:0")
-        with torch.no_grad():
-            model(torch.zeros(1, 3, 640, 640, device="cuda:0"))
+        build_preflight_model(repo, cfg, len(class_names), device, weights)
         import train as _upstream_train  # noqa: F401  the trainer's own imports are the ones that break in cloud runtimes
     except Exception as error:
         print(f"YOLOv7 compatibility check failed: {error}", file=sys.stderr)
