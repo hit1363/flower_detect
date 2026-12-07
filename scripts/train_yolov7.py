@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Train upstream YOLOv7-tiny and evaluate its exact 15/30 epoch checkpoints."""
+"""Train upstream YOLOv7-tiny from scratch and evaluate its exact 15/30 epoch checkpoints."""
 
 from __future__ import annotations
 
@@ -33,6 +33,29 @@ NEW_CACHE_SAVE = (
     "        except (OSError, RuntimeError):  # read-only dataset mounts cannot store the cache\n"
     "            pass\n"
 )
+OLD_WANDB_IMPORT = (
+    "try:\n"
+    "    import wandb\n"
+    "    from wandb import init, finish\n"
+    "except ImportError:\n"
+    "    wandb = None\n"
+)
+NEW_WANDB_IMPORT = (
+    "import os\n"
+    "\n"
+    "try:\n"
+    "    import wandb\n"
+    "    from wandb import init, finish\n"
+    "except ImportError:\n"
+    "    wandb = None\n"
+    "\n"
+    "if os.environ.get(\"WANDB_MODE\") == \"disabled\":\n"
+    "    # Disabled mode keeps the module importable, and upstream treats any importable wandb as\n"
+    "    # configured: it then builds runs and image logs that need an API key and a writable Temp.\n"
+    "    wandb = None\n"
+)
+VARIANT = "tiny"  # the released variant this configuration builds; also the paper's variant label
+DEFAULT_CFG = "cfg/training/yolov7-tiny.yaml"
 RESULT_FIELDS = [
     "model_family", "variant", "epoch", "classes", "total_parameters",
     "trainable_parameters", "precision", "recall", "f1", "map50",
@@ -80,11 +103,23 @@ def patch_dataset_cache(datasets_file: Path) -> None:
     datasets_file.write_text(source.replace(OLD_CACHE_SAVE, NEW_CACHE_SAVE, 1), encoding="utf-8")
 
 
+def patch_wandb_disabled(wandb_utils_file: Path) -> None:
+    source = wandb_utils_file.read_text(encoding="utf-8")
+    if NEW_WANDB_IMPORT in source:
+        return
+    if source.count(OLD_WANDB_IMPORT) != 1:
+        raise RuntimeError(
+            "The YOLOv7 upstream wandb import changed. Review utils/wandb_logging/wandb_utils.py before applying the wandb patch."
+        )
+    wandb_utils_file.write_text(source.replace(OLD_WANDB_IMPORT, NEW_WANDB_IMPORT, 1), encoding="utf-8")
+
+
 def run_training(command: list[str], repo: Path, log_file: Path) -> int:
     """Run the upstream trainer, copying its output to the console and to log_file."""
     # Cloud runtimes preinstall wandb, so upstream's `elif self.wandb:` branch calls wandb.init()
     # and crashes with "No API key configured". Disabled mode needs no key and no network.
-    env = {**os.environ, "WANDB_MODE": "disabled"}
+    # Upstream attains progress bars with \r, which become thousands of lines once piped here.
+    env = {**os.environ, "WANDB_MODE": "disabled", "TQDM_DISABLE": "1"}
     log_file.parent.mkdir(parents=True, exist_ok=True)
     with log_file.open("w", encoding="utf-8") as log:
         process = subprocess.Popen(
@@ -176,7 +211,7 @@ def evaluate(checkpoint: Path, epoch: int, args, repo: Path, torch, gpu: str) ->
     total, trainable = parameter_counts(checkpoint, repo, torch)
     result = {
         "model_family": "YOLOv7",
-        "variant": args.weights.name,
+        "variant": VARIANT,
         "epoch": epoch,
         "classes": NUM_CLASSES,
         "total_parameters": total,
@@ -205,7 +240,8 @@ def main() -> int:
     parser.add_argument("--data-yaml", type=Path, default=ROOT / "dataset" / "Annotated" / "split" / "data.yaml")
     parser.add_argument("--runs-dir", type=Path, default=ROOT / "supplementary" / "runs")
     parser.add_argument("--results-csv", type=Path, default=RESULTS)
-    parser.add_argument("--weights", type=Path, default=Path("yolov7-tiny.pt"))
+    parser.add_argument("--weights", type=Path, default=None, help="optional pretrained checkpoint; omit to train from scratch")
+    parser.add_argument("--cfg", default=DEFAULT_CFG, help="model configuration used when training from scratch")
     parser.add_argument("--device", default="0")
     parser.add_argument("--batch", type=int, default=8)
     parser.add_argument("--workers", type=int, default=2)
@@ -234,11 +270,15 @@ def main() -> int:
         return 2
     gpu = torch.cuda.get_device_name(0)
     weights = args.weights
-    if not weights.is_absolute():
+    if weights is not None and not weights.is_absolute():
         weights = repo / weights
+    cfg = repo / args.cfg
+    if not cfg.is_file():
+        parser.error(f"Model configuration not found: {cfg}")
     # Before the import below: the compatibility check loads utils.datasets, and the evaluation
     # later in this process reuses that already-imported module.
     patch_dataset_cache(repo / "utils" / "datasets.py")
+    patch_wandb_disabled(repo / "utils" / "wandb_logging" / "wandb_utils.py")
     try:
         import yaml
         with args.data_yaml.open("r", encoding="utf-8") as stream:
@@ -249,7 +289,13 @@ def main() -> int:
             raise ValueError(f"Missing absolute dataset paths for: {', '.join(missing)}")
         sys.path.insert(0, str(repo))
         from models.experimental import attempt_load
-        model = attempt_load(str(weights), map_location="cuda:0")
+        if weights is None:
+            # The official recipe trains from scratch by building the model from --cfg, never from a checkpoint.
+            from models.yolo import Model
+
+            model = Model(str(cfg), ch=3, nc=len(class_names), anchors=None)
+        else:
+            model = attempt_load(str(weights), map_location="cuda:0")
         with torch.no_grad():
             model(torch.zeros(1, 3, 640, 640, device="cuda:0"))
         import train as _upstream_train  # noqa: F401  the trainer's own imports are the ones that break in cloud runtimes
@@ -257,7 +303,8 @@ def main() -> int:
         print(f"YOLOv7 compatibility check failed: {error}", file=sys.stderr)
         return 2
     if args.preflight:
-        print(f"YOLOv7 preflight passed: GPU={gpu}, weights={weights}, data={args.data_yaml.resolve()}. No training was started.")
+        source = f"weights={weights}" if weights else f"cfg={cfg} (from scratch)"
+        print(f"YOLOv7 preflight passed: GPU={gpu}, {source}, data={args.data_yaml.resolve()}. No training was started.")
         return 0
 
     patch_epoch_saves(train_file)
@@ -270,7 +317,8 @@ def main() -> int:
         "--batch-size", str(args.batch),
         "--data", str(args.data_yaml.resolve()),
         "--img-size", "640", "640",
-        "--weights", str(weights),
+        "--cfg", args.cfg,
+        "--weights", str(weights) if weights else "",
         "--hyp", "data/hyp.scratch.tiny.yaml",
         "--epochs", "30",
         "--project", str(args.runs_dir.resolve()),
@@ -286,7 +334,9 @@ def main() -> int:
         revision = "unknown"
     config = {
         "model_family": "YOLOv7",
-        "variant": weights.name,
+        "variant": VARIANT,
+        "cfg": args.cfg,
+        "pretrained": str(weights) if weights else None,
         "class_names": class_names,
         "epochs": 30,
         "saved_epochs": [15, 30],
