@@ -26,7 +26,7 @@ for fam in families:
         curves[fam] = (epochs, map50)
 
 # 2. Parse YOLOv7 results.txt
-y7_p = Path("supplementary/yolov7/supplementary/runs/yolov7/results.txt")
+y7_p = Path("supplementary/runs/yolov7/results.txt")
 y7_epochs = []
 y7_map50 = []
 with open(y7_p, "r", encoding="utf-8") as f:
@@ -45,8 +45,7 @@ with open(y7_p, "r", encoding="utf-8") as f:
 curves['yolov7'] = (y7_epochs, y7_map50)
 
 # 3. Epoch 30 params vs mAP50-95
-# Read from supplementary/yolov7/supplementary/benchmark_results.csv
-bench_p = Path("supplementary/yolov7/supplementary/benchmark_results.csv")
+bench_p = Path("supplementary/benchmark_results.csv")
 ep30_data = []
 with open(bench_p, "r", encoding="utf-8") as f:
     reader = csv.DictReader(f)
@@ -59,7 +58,7 @@ with open(bench_p, "r", encoding="utf-8") as f:
                 'map50': float(row['map50'])
             })
 
-fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11, 4.5), dpi=300)
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11, 3.2), dpi=300)
 
 # Panel A: Training Curves (Val mAP@0.5 vs Epoch)
 labels = {
@@ -100,19 +99,16 @@ ax1.set_ylim(0, 1.0)
 ax1.legend(loc='lower right', frameon=True, fontsize=8.5)
 
 # Panel B: Efficiency at Epoch 30
+# five points sit within 0.02 mAP of each other, so a legend beats per-point labels
+names = {k: v.split(' (')[0] for k, v in labels.items()}
 for item in ep30_data:
     key = item['model'].lower().replace(' ', '')
     # map name
     c = colors.get(key, '#333333')
     m = markers.get(key, 'o')
-    ax2.scatter(item['params_m'], item['map50_95'], color=c, marker=m, s=80, label=item['model'])
-    offset_y = 0.015 if item['model'] not in ['YOLO26', 'YOLO11'] else (-0.02 if item['model']=='YOLO11' else 0.015)
-    offset_x = 0.05
-    ax2.annotate(f"{item['model']}\n({item['map50_95']:.3f})", 
-                 (item['params_m'], item['map50_95']),
-                 textcoords="offset points", 
-                 xytext=(offset_x, offset_y*500), 
-                 fontsize=8, ha='left')
+    ax2.scatter(item['params_m'], item['map50_95'], color=c, marker=m, s=80,
+                label=names.get(key, item['model']))
+
 
 ax2.set_xlabel("Trainable Parameters (Millions)", fontweight='bold')
 ax2.set_ylabel("Test mAP@0.5:0.95 (Epoch 30)", fontweight='bold')
@@ -120,6 +116,7 @@ ax2.set_title("(b) Test mAP@0.5:0.95 vs. Model Size", fontsize=11, fontweight='b
 ax2.grid(True, linestyle='--', alpha=0.6)
 ax2.set_xlim(1.5, 6.5)
 ax2.set_ylim(0.4, 0.85)
+ax2.legend(loc='lower right', frameon=True, fontsize=8.5)
 
 plt.tight_layout()
 fig.savefig(out_dir / "training_curves.png", bbox_inches='tight')

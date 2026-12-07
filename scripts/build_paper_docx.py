@@ -375,10 +375,12 @@ add_p(
 )
 
 # Table III: Per-class AP (Column-width)
-add_p("PER-CLASS MAP@0.5 ACROSS DETECTOR FAMILIES AT EPOCH 30", style="table head", align=WD_ALIGN_PARAGRAPH.CENTER, space_before=6, space_after=2)
+p_t3cap = add_p("PER-CLASS MAP@0.5 AT EPOCH 30", style="table head", align=WD_ALIGN_PARAGRAPH.CENTER, space_before=6, space_after=2)
+p_t3cap.paragraph_format.keep_with_next = True
 tbl_cls = doc.add_table(rows=7, cols=6)
+tbl_cls.autofit = False
 tbl_cls.alignment = WD_TABLE_ALIGNMENT.CENTER
-t3_headers = ["Model", "Rose", "Marigold", "Allamanda", "Ixora", "Crown-thorns"]
+t3_headers = ["Model", "Rose", "Marigold", "Allamanda", "Ixora", "Crown"]
 t3_rows = [
     ["YOLOv7-tiny", "0.891", "0.831", "0.927", "0.671", "0.342"],
     ["YOLOv8n", "0.944", "0.897", "0.942", "0.676", "0.657"],
@@ -397,6 +399,24 @@ for r_idx, r_vals in enumerate(t3_rows):
         cell = tbl_cls.cell(r_idx+1, c_idx)
         cell.text = val
         cell.paragraphs[0].style = "table copy"
+# keep the 7-row table on one page and repeat its header if it must break
+# Word ignores per-cell widths unless the table grid itself is fixed; write tblW + gridCol in twips
+_t3_w = [0.80, 0.42, 0.55, 0.66, 0.40, 0.42]
+_w_tw = [int(round(w * 1440)) for w in _t3_w]
+tbl_cls._tbl.tblPr.append(parse_xml(r'<w:tblLayout %s w:type="fixed"/>' % nsdecls('w')))
+tbl_cls._tbl.tblPr.append(parse_xml(
+    r'<w:tblCellMar %s><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar>' % nsdecls('w')))
+tbl_cls._tbl.tblPr.append(parse_xml(r'<w:tblW %s w:w="%d" w:type="dxa"/>' % (nsdecls('w'), sum(_w_tw))))
+for gridCol, tw in zip(tbl_cls._tbl.tblGrid.findall(qn('w:gridCol')), _w_tw):
+    gridCol.set(qn('w:w'), str(tw))
+for row in tbl_cls.rows:
+    for cell, tw in zip(row.cells, _w_tw):
+        cell._tc.get_or_add_tcPr().append(parse_xml(r'<w:tcW %s w:w="%d" w:type="dxa"/>' % (nsdecls('w'), tw)))
+    for cell in row.cells:
+        cell.paragraphs[0].paragraph_format.keep_with_next = True
+tbl_cls.rows[0]._tr.get_or_add_trPr().append(parse_xml(r'<w:tblHeader %s/>' % nsdecls('w')))
+for row in tbl_cls.rows:
+    row._tr.get_or_add_trPr().append(parse_xml(r'<w:cantSplit %s/>' % nsdecls('w')))
 
 add_p(
     "All pretrained Ultralytics models attain saturated detection accuracy (>0.935 mAP@0.5) on Rose and Allamanda blanchetii, as well as robust accuracy on Marigold (~0.90–0.93). "

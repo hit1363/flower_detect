@@ -19,3 +19,7 @@ supplementary/runs/
 *.onnx
 *.zip
 *.part
+scripts/build_presentation.py
+presentation/png/
+paper/normalized_template.docx
+presentation/flower_detect_group_presentation.pptx
