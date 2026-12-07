@@ -268,7 +268,7 @@ tbl_bench.alignment = WD_TABLE_ALIGNMENT.CENTER
 t1_headers = ["Model Family", "Variant", "Epoch", "Classes", "Trainable Params.", "Precision", "Recall", "F1 Score", "mAP@0.5", "mAP@0.5:0.95"]
 
 # Load CSV rows
-bench_p = Path("supplementary/yolov7/supplementary/benchmark_results.csv")
+bench_p = Path("supplementary/benchmark_results.csv")
 with open(bench_p, "r", encoding="utf-8") as f:
     bench_rows = list(csv.DictReader(f))
 
@@ -281,6 +281,9 @@ for c_idx, h in enumerate(t1_headers):
     cell.text = h
     cell.paragraphs[0].style = "table col head"
     cell.paragraphs[0].runs[0].bold = True
+
+best30 = {c: max(f"{float(r[col]):.3f}" for r in bench_rows if r['epoch'] == '30')
+          for c, col in ((5,'precision'),(6,'recall'),(7,'f1'),(8,'map50'),(9,'map50_95'))}
 
 for r_idx, r in enumerate(bench_rows):
     row_cells = [
@@ -299,11 +302,7 @@ for r_idx, r in enumerate(bench_rows):
         cell = tbl_bench.cell(r_idx+1, c_idx)
         cell.text = val
         cell.paragraphs[0].style = "table copy"
-        # highlight best epoch 30
-        if r['epoch'] == '30' and ((c_idx == 8 and r['model_family']=='yolov10') or 
-                                   (c_idx == 9 and r['model_family']=='yolov10') or
-                                   (c_idx == 7 and r['model_family']=='yolo11') or
-                                   (c_idx == 5 and r['model_family']=='yolo11')):
+        if c_idx >= 5 and r['epoch'] == '30' and row_cells[c_idx] == best30[c_idx]:
             cell.paragraphs[0].runs[0].bold = True
 
 # Add Figure 1 (Full-width / multi-panel)

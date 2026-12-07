@@ -1,4 +1,6 @@
 model_family,variant,epoch,classes,total_parameters,trainable_parameters,precision,recall,f1,map50,map50_95,image_size,seed,batch_size,framework_version,torch_version,gpu,run_directory
+YOLOv7,tiny,15,5,6025812,6025812,0.5664992595815369,0.4558671509533004,0.505197355510712,0.4446541095454453,0.17421227510349105,640,2,8,upstream WongKinYiu/yolov7,2.11.0+cu130,Tesla T4,/kaggle/working/flower_detect/supplementary/runs/yolov7
+YOLOv7,tiny,30,5,6025812,6025812,0.8263905395171953,0.6513135217762305,0.7284805486484024,0.7320802561742286,0.4721696431220031,640,2,8,upstream WongKinYiu/yolov7,2.11.0+cu130,Tesla T4,/kaggle/working/flower_detect/supplementary/runs/yolov7
 yolov8,yolov8n.pt,15,5,3138975,3138975,0.8705042170672549,0.756575902795897,0.8095514238975358,0.8172993084086404,0.7403768843339283,640,42,8,8.4.218,2.11.0+cu130,Tesla T4,/kaggle/working/flower_detect/supplementary/runs/yolov8
 yolov8,yolov8n.pt,30,5,3138975,3138975,0.8000246556506859,0.8024139882520538,0.8012175406319098,0.8231020189147923,0.7585320007896423,640,42,8,8.4.218,2.11.0+cu130,Tesla T4,/kaggle/working/flower_detect/supplementary/runs/yolov8
 yolov9,yolov9t.pt,15,5,2110495,2110495,0.7754694206106396,0.731276517160353,0.7527248792950721,0.7720829838161996,0.7032487516647206,640,42,8,8.4.218,2.11.0+cu130,Tesla T4,/kaggle/working/flower_detect/supplementary/runs/yolov9
